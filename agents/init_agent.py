@@ -14,7 +14,8 @@ AGENT = {
 
 def run(colony: dict = None, sol: int = 0, **kwargs) -> dict:
     """Birth a colony. First breath."""
-    if colony and colony.get("population", 0) > 0:
+    # An empty barn has still been founded. Refounding it would erase its history.
+    if colony and "population" in colony:
         return {"colony": colony, "events": ["Colony already initialized"]}
 
     colony = {
