@@ -1449,7 +1449,7 @@ function buildColony(state) {
   };
   const specEntries = Object.entries(crew.specializations || {});
   // If no specializations in state, generate from crew_size
-  const crewSize = h.crew_size || 4;
+  const crewSize = h.crew_size ?? 4;
   const defaultSpecs = ['engineer', 'botanist', 'geologist', 'medic', 'scientist', 'power'];
   const activeCrew = specEntries.length > 0
     ? specEntries.flatMap(([spec, count]) => Array.from({ length: count }, () => spec))
@@ -1879,7 +1879,7 @@ function updateHUD(state) {
   document.getElementById('hud-food').textContent = Math.round(h.food_reserves_kg || 0);
 
   // O₂ rate
-  const crewSize = h.crew_size || 4;
+  const crewSize = h.crew_size ?? 4;
   const o2Need = (crewSize * 0.84).toFixed(1);
   const o2El = document.getElementById('hud-o2-rate');
   o2El.textContent = `ISRU +4.0 / -${o2Need} kg/sol`;
