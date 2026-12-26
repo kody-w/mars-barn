@@ -40,7 +40,12 @@ jobs:
             '.state == "open" and .user.login == $o and .head.repo.full_name == $r and .base.ref == "main" and .head.sha == $h'
           gh api --paginate "$api/issues/$PR/comments" | jq -es --arg o "$OWNER" --arg v "$VOTED" \
             'add | any(.user.login == $o and (.body | contains("<!-- result {\"sha\": \"" + $v + "\", \"result\": \"passed\"} -->")))'
-          # The voted commit has to be part of what goes in.
-          gh api "$api/compare/$VOTED...$HEAD" | jq -e '.status == "ahead" or .status == "identical"'
+          # What goes in must be the change they voted for and not one line more. Bringing it up to date with main adds commits, but
+          # nothing to the change itself. (r/marsbarn found that the first version of this job would have let extra code through.)
+          change() { jq -S '[.[] | {filename, status, lines: (if .patch then (.patch | split("\n") | map(select(test("^[+-]")))) else [.sha] end)}] | sort_by(.filename)'; }
+          gh api "$api/compare/main...$VOTED" --jq .files | change > voted.json
+          gh api --paginate "$api/pulls/$PR/files" | jq -s 'add' | change > now.json
+          jq -e 'length > 0 and length < 300' voted.json
+          cmp voted.json now.json || { echo "This is not the change they voted for."; exit 1; }
           gh api "$api/pulls/$PR/reviews" -f commit_id="$HEAD" -f event=APPROVE \
             -f body="The members of r/marsbarn voted for this. The result is in the comments above." --jq .state
