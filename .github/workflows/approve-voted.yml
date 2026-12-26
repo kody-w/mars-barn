@@ -1,0 +1,57 @@
+name: Approve what the members voted for
+
+# r/marsbarn votes on every fix (scripts/ballot.py in kody-w/rappterbook). When a vote is won and the tests are green, the voting
+# job starts this one, which gives the one approval that main asks for. It approves exactly one commit and merges nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Number of the pull request
+        required: true
+      voted:
+        description: The commit the members voted on
+        required: true
+      head:
+        description: The commit to approve (the voted one, or the same change brought up to date with main)
+        required: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  approve:
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4   # main, to compare with; nothing from the pull request is run
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the recorded vote, then approve that commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          PR: ${{ inputs.pr }}
+          VOTED: ${{ inputs.voted }}
+          HEAD: ${{ inputs.head }}
+        run: |
+          set -euo pipefail
+          [[ "$PR" =~ ^[0-9]+$ && "$VOTED" =~ ^[0-9a-f]{40}$ && "$HEAD" =~ ^[0-9a-f]{40}$ ]]
+          api="repos/$GITHUB_REPOSITORY"
+          gh api "$api/pulls/$PR" | jq -e --arg o "$OWNER" --arg r "$GITHUB_REPOSITORY" --arg h "$HEAD" \
+            '.state == "open" and .user.login == $o and .head.repo.full_name == $r and .base.ref == "main" and .head.sha == $h'
+          gh api --paginate "$api/issues/$PR/comments" | jq -es --arg o "$OWNER" --arg v "$VOTED" \
+            'add | any(.user.login == $o and (.body | contains("<!-- result {\"sha\": \"" + $v + "\", \"result\": \"passed\"} -->")))'
+          # What goes in must be what they voted for: that very commit, or the same commit with today's main merged into it and nothing
+          # else. So the merge is made again here, and every file has to come out the same. Extra lines, moved lines and hand-made
+          # merges all fail, and the members vote again. (r/marsbarn found the holes in two earlier versions; founder-03 named this check.)
+          git fetch -q origin "$VOTED" "$HEAD"
+          if [ "$HEAD" != "$VOTED" ]; then
+            git merge-base --is-ancestor "$VOTED" "$HEAD"
+            fresh=$(git merge-tree --write-tree "$VOTED" "$(git merge-base "$HEAD" origin/main)")
+            [ "$fresh" = "$(git rev-parse "$HEAD^{tree}")" ] || { echo "This is not the change they voted for."; exit 1; }
+          fi
+          gh api "$api/pulls/$PR/reviews" -f commit_id="$HEAD" -f event=APPROVE \
+            -f body="The members of r/marsbarn voted for this. The result is in the comments above." --jq .state

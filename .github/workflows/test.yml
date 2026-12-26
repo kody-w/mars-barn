@@ -7,7 +7,9 @@ on:
     branches: [main]
 
 jobs:
+  # main requires checks with exactly these two names
   python:
+    name: Tests / python
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,6 +22,7 @@ jobs:
         run: python -m pytest tests/ src/ -v --ignore=api/
 
   api:
+    name: Tests / api
     runs-on: ubuntu-latest
     defaults:
       run:
